@@ -1,26 +1,28 @@
-# PS5 Bluetooth Audio Bridge (No Dongle Needed)
+# PS5 Bluetooth Audio Bridge (No Jailbreak • No Dongle)
 
 [![Windows CI](https://github.com/arshianekoonam/ps5-bluetooth-audio-bridge/actions/workflows/ci.yml/badge.svg)](https://github.com/arshianekoonam/ps5-bluetooth-audio-bridge/actions/workflows/ci.yml)
+![PS5 Compatibility](https://img.shields.io/badge/PS5-No%20Jailbreak%20Required-2EA44F)
 ![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011-0078D6)
 ![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB)
 ![Audio Engine](https://img.shields.io/badge/Audio%20API-Windows%20WASAPI-2EA44F)
 ![License](https://img.shields.io/badge/License-MIT-yellow.svg)
 
-**Connect Apple AirPods, Samsung Galaxy Buds, Anker Soundcore, Sony, JBL, or any standard Bluetooth headphones/earbuds to your PlayStation 5 (PS5 / PS5 Slim / PS5 Pro) — without buying an expensive Sony Pulse headset or a USB Bluetooth dongle.**
+**Connect Apple AirPods, Samsung Galaxy Buds, Anker Soundcore, Sony, JBL, or any standard Bluetooth headphones/earbuds to a stock PlayStation 5 (PS5 / PS5 Slim / PS5 Pro) — NO jailbreak, NO console mods, NO Sony Pulse headset, and NO USB Bluetooth dongle required.**
 
-Sony blocks standard Bluetooth A2DP audio devices from pairing directly with the PS5. While many guides suggest plugging your DualSense controller into a Windows PC and enabling *"Listen to this device"*, that method routes audio through Windows' legacy MME mixer (~150–200 ms delay) and introduces noticeable cable hiss.
+Sony blocks standard Bluetooth A2DP earbuds on retail PS5 consoles (and existing GitHub Bluetooth tools only work on **jailbroken** PS5s). Meanwhile, Windows' built-in *"Listen to this device"* checkbox routes DualSense AUX audio through Windows' slow legacy MME mixer (~150–200 ms delay) and amplifies cable hiss.
 
-**PS5 Bluetooth Audio Bridge** replaces that sluggish Windows mixer with **dual independent Windows WASAPI streams** and a **continuous 2-pole IIR De-Hiss filter**, cutting Windows audio overhead down to hardware-driver minimums (~40–46 ms I/O) with crystal-clear stereo sound and zero noise-gate pumping.
+**PS5 Bluetooth Audio Bridge** works on **any stock, updated, PSN-online PS5** by replacing the sluggish Windows mixer with **dual independent Windows WASAPI streams** and a **continuous 2-pole IIR De-Hiss filter**, lowering Windows audio overhead to hardware-driver minimums (~40–46 ms I/O) with clean stereo sound and zero noise-gate pumping.
 
 ---
 
-## Comparison: Why Not Just Use Windows "Listen to this device"?
+## Comparison: Why Not Payloads or Windows "Listen to this device"?
 
-| Method | Extra Hardware Cost | Windows Audio Pipeline | Lag Feel in Games | Background Cable Hiss | Bluetooth Hands-Free Glitch |
-| :--- | :--- | :--- | :--- | :--- | :--- |
-| **Sony Pulse / USB Dongle** | $50 – $199+ | Direct console hardware | Minimal | None | Avoided |
-| **Windows "Listen to this device"** | $0 (AUX cable only) | Legacy MME mixer (~150–200 ms) | Noticeable gun/footstep delay | Raw cable hiss amplified | Common if misconfigured |
-| **PS5 Bluetooth Audio Bridge** | **$0 (AUX cable only)** | **Dual Windows WASAPI (~40–46 ms I/O)** | **Significantly tighter & responsive** | **Smoothed by 2-pole De-Hiss filter** | **Automatically blocked (`Stereo` only)** |
+| Method | Extra Hardware Cost | Works on Stock / Online PS5? | Audio Pipeline & Lag | Background Cable Hiss |
+| :--- | :--- | :--- | :--- | :--- |
+| **Sony Pulse / USB Dongle** | $50 – $199+ | Yes | Direct hardware | None |
+| **PS5 Jailbreak Payloads (e.g., HearBridge / BlueV)** | $0 – $15 | **No (Jailbroken firmware only)** | Direct console | None |
+| **Windows "Listen to this device"** | $0 (AUX cable only) | Yes | Legacy MME (~150–200 ms delay) | Raw cable hiss amplified |
+| **PS5 Bluetooth Audio Bridge** | **$0 (AUX cable only)** | **Yes (Any firmware / 100% PSN safe)** | **Dual Windows WASAPI (~40–46 ms I/O)** | **Smoothed by 2-pole De-Hiss filter** |
 
 ---
 
@@ -170,6 +172,13 @@ python ps5_audio_bridge.py --auto --no-filter
 ---
 
 ## FAQ & Troubleshooting
+
+<details>
+<summary><strong>Does my PS5 need to be jailbroken? Is this safe for PSN online play?</strong></summary>
+
+**No jailbreak is required**, and it is **100% safe for PSN and latest PS5 firmware**. Your PS5 sees a standard 3.5mm wired headset plugged into the DualSense controller—no console software, payloads, or firmware modifications are involved.
+
+</details>
 
 <details>
 <summary><strong>Why is there still a slight wireless delay compared to watching YouTube on my phone?</strong></summary>
