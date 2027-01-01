@@ -62,7 +62,8 @@ Sony blocks standard Bluetooth A2DP audio devices from pairing directly with the
 1. **PS5** + **DualSense Controller**
 2. **3.5mm AUX-to-AUX Cable** (a shielded stereo TRS/TRRS cable reduces electrical noise)
 3. **Windows 10 or Windows 11 PC/Laptop** with Bluetooth and a 3.5mm audio/combo jack
-4. **Python 3.10+** (only `sounddevice` required)
+4. **Vendor Realtek Driver + Audio Companion App (Required for Combo-Jack Laptops!)** — Windows' built-in generic `"High Definition Audio Device"` driver usually locks single 3.5mm combo jacks to Headphone-Out only and hides **Line In**. Make sure your laptop's OEM Realtek HD Audio driver and companion app are installed (see Step 1 below).
+5. **Python 3.10+** (only `sounddevice` required)
 
 ---
 
@@ -105,20 +106,37 @@ Streaming | Time: 04:12 | Buffer: 23.9 ms
 
 ## Windows & PS5 Setup Steps (Important!)
 
-Do this once for the lowest latency and cleanest audio:
+Do this once so your PC captures **only clean PS5 AUX audio** (instead of your laptop's built-in room mic) and routes it **only to your Bluetooth earbuds** (instead of laptop speakers):
 
-1. **Plug & Retask the 3.5mm Jack:**
-   - Connect one end of the AUX cable to the **bottom of your DualSense controller**, and the other end to your PC's **3.5mm jack**.
-   - On laptops with a single combo jack (Dell/HP/Lenovo Realtek), open **Realtek Audio Console** (or the popup prompt) and set the jack to **Line In** (not Headphones or Mic Array).
-2. **Disable Windows "Listen to this device" (`mmsys.cpl`):**
-   - Press `Win + R`, type `mmsys.cpl`, and press **Enter**.
-   - Go to **Recording** -> double-click **Line In** -> **Listen** tab -> **uncheck** *"Listen to this device"* -> click **OK** (keeps Windows from playing doubled, laggy audio).
-3. **Set Line-In Level to 70%–85% (Avoid Peak Limiter Lag):**
-   - In **Line In Properties -> Levels**, keep the slider at **70–85** (not 100). Setting Line-In to 100% can clip gunshots and trigger Windows' hidden lookahead limiter buffer (~30–50 ms extra lag). Set controller headphone volume on PS5 to ~80–90%, and raise final volume on your earbuds/Windows Master slider instead.
+### 1. Install Official OEM Realtek Driver + Companion App (Combo-Jack Laptops)
+Most laptops share a single 3.5mm combo jack for both headphones and input. With Microsoft's generic driver, Windows cannot switch the jack to **Line In** and defaults to your webcam **Microphone Array** (picking up room noise).
+- **Dell Laptops (Latitude / XPS / Inspiron):** Download and install the official **Realtek High Definition Audio Driver** for your Service Tag from Dell Support, **plus the companion app `Waves MaxxAudio Pro`** (from the Microsoft Store or Dell Support). *Both must be installed together for jack-insertion popups to work.*
+- **Lenovo / ASUS / Acer / MSI Laptops:** Install your laptop's official **Realtek HD Audio Driver** plus **Realtek Audio Console** (from the Microsoft Store) to enable Connector Retasking.
+- **HP Laptops:** Install the official **Realtek HD Audio Driver** plus **HP Audio Control** / **B&O Audio Control**.
+- **Desktop PCs:** Usually have a dedicated **blue Line-In jack** on the rear motherboard panel (plug straight into blue, or use Realtek Audio Console to reassign a jack to Line In).
+
+### 2. Plug In the AUX Cable & Switch the Jack Mode to `Line In`
+1. Plug one end of the AUX cable into the **bottom of your PS5 DualSense controller**, and the other end into your PC's **3.5mm jack**.
+2. Wait for the **Waves MaxxAudio Pro** or **Realtek Audio Console** popup asking *"Which device did you plug in?"* and select **`Line In`** (do **not** choose *Headphones*, *Headset*, or *Mic In*).
+   - *Tip: If no popup appears, open Waves MaxxAudio Pro / Realtek Audio Console and enable **"Show pop-up dialog when device is connected"** (or set the jack manually to `Line In`), then unplug and replug the cable.*
+
+### 3. Verify Input & Output Routing in Windows (`mmsys.cpl`)
+Press `Win + R`, type `mmsys.cpl`, and press **Enter**:
+
+1. **Confirm PS5 Input (`Line In`, NOT Webcam Mic) & Disable Double-Play:**
+   - Open the **Recording** tab. Verify **`Line In (Realtek Audio)`** appears and shows green signal bars when moving inside the PS5 menu.
+   - Ignore **`Microphone Array`** (that is your laptop's built-in room mic—never select it in the bridge, or you will hear room echo/fan noise instead of your console!).
+   - Double-click **Line In** -> open the **Listen** tab -> make sure **"Listen to this device"** is **UNCHECKED** -> click **Apply**. *(If left checked, Windows plays the sound twice with sluggish ~150 ms lag or leaks it to laptop speakers).*
+2. **Prevent Clipping & Peak-Limiter Lag (`Levels`):**
+   - Still inside **Line In Properties**, open the **Levels** tab and set the slider to **70–85** (not 100). Setting Line-In to 100% can clip loud gunshots and trigger Windows' hidden lookahead limiter buffer (~30–50 ms extra delay). Set controller headphone volume on PS5 to ~80–90%, and adjust listening volume using Windows Master / earbuds controls.
+3. **Lock Output to Bluetooth Earbuds ONLY (`Playback`):**
+   - Open the **Playback** tab, select your Bluetooth earbuds' **`Stereo`** entry (e.g., `Headphones (AirPods Pro Stereo)`), and click **Set Default**.
+   - Avoid `Hands-Free AG Audio` and ensure the bridge script picks your Bluetooth `Stereo` ID—**not** `Speakers / Headphones (Realtek Audio)`—so game sound never blasts out of the laptop speakers. *(The bridge also captures strictly from `Line In`, never `Stereo Mix`, so Windows desktop notifications and laptop audio stay isolated from the stream).*
 4. **Match Sample Rates (`44100 Hz`) for Bit-Perfect Clarity:**
-   - Under **Advanced** on both **Line In** (Recording) and your **Bluetooth Stereo Headphones** (Playback), select **2 channel, 16 bit, 44100 Hz (CD Quality)** if available so zero sample-rate conversion is needed.
-5. **Enable PS5 3D Audio:**
-   - On your PS5, go to **Settings > Sound > Audio Output > Headphones** and turn **On** **Enable 3D Audio for Headphones** (leave *Audio Focus* off for open-world/immersive games like GTA).
+   - Under the **Advanced** tab on both **Line In** (Recording) and your **Bluetooth Stereo Headphones** (Playback), select **2 channel, 16 bit, 44100 Hz (CD Quality)** if available so zero resampling is needed.
+
+### 4. Enable PS5 3D Audio
+- On your PS5, go to **Settings > Sound > Audio Output > Headphones** and turn **On** **Enable 3D Audio for Headphones** (keep *Audio Focus* disabled for open-world/immersive games like GTA).
 
 ---
 
@@ -174,6 +192,13 @@ Analog AUX cables can pick up ground-loop interference from laptop chargers or u
 1. Lowering `--alpha` slightly (e.g., `python ps5_audio_bridge.py --alpha 0.40`).
 2. Lowering Windows **Line In -> Levels** to `65–75` while keeping PS5 controller volume at `90%`.
 3. Testing briefly with the laptop unplugged from AC power to check for charger ground-loop hum.
+
+</details>
+
+<details>
+<summary><strong>I hear room noise / my laptop microphone instead of PS5 audio (or no "Line In" device appears)</strong></summary>
+
+Windows' built-in generic audio driver locks single 3.5mm combo jacks to output-only mode and falls back to the laptop's webcam `Microphone Array`. You **must** install your laptop's OEM **Realtek HD Audio Driver** plus its audio companion app (**Waves MaxxAudio Pro** for Dell, **Realtek Audio Console** for Lenovo/ASUS/Acer, or **HP Audio Control** for HP), replug the AUX cable, and select **`Line In`** when prompted by the popup dialog. Then run `python ps5_audio_bridge.py --list` to confirm `Line In (Realtek Audio)` is selected.
 
 </details>
 
