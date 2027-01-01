@@ -1,129 +1,199 @@
-# PS5 Bluetooth Audio Bridge (Windows WASAPI)
+# PS5 Bluetooth Audio Bridge (No Dongle Needed)
 
-Use **any Bluetooth headphones or earbuds** (Apple AirPods, Samsung Galaxy Buds, Anker Soundcore, Sony, JBL, QCY, etc.) with your **PlayStation 5**—without buying official Sony PlayStation headsets or dedicated USB wireless dongles.
+[![Windows CI](https://github.com/arshianekoonam/ps5-bluetooth-audio-bridge/actions/workflows/ci.yml/badge.svg)](https://github.com/arshianekoonam/ps5-bluetooth-audio-bridge/actions/workflows/ci.yml)
+![Platform](https://img.shields.io/badge/Platform-Windows%2010%20%2F%2011-0078D6)
+![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB)
+![Audio Engine](https://img.shields.io/badge/Audio%20API-Windows%20WASAPI-2EA44F)
+![License](https://img.shields.io/badge/License-MIT-yellow.svg)
 
-> **How it beats standard Bluetooth workarounds:** Instead of relying on Windows' sluggish *"Listen to this device"* checkbox (which routes through legacy MME buffers and adds ~150–200 ms of delay), this bridge creates **dual independent Windows WASAPI streams** with a tight FIFO cushion (~40 ms pre-buffer) and a continuous **2-pole IIR De-Hiss filter** to suppress analog AUX cable noise cleanly.
+**Connect Apple AirPods, Samsung Galaxy Buds, Anker Soundcore, Sony, JBL, or any standard Bluetooth headphones/earbuds to your PlayStation 5 (PS5 / PS5 Slim / PS5 Pro) — without buying an expensive Sony Pulse headset or a USB Bluetooth dongle.**
+
+Sony blocks standard Bluetooth A2DP audio devices from pairing directly with the PS5. While many guides suggest plugging your DualSense controller into a Windows PC and enabling *"Listen to this device"*, that method routes audio through Windows' legacy MME mixer (~150–200 ms delay) and introduces noticeable cable hiss.
+
+**PS5 Bluetooth Audio Bridge** replaces that sluggish Windows mixer with **dual independent Windows WASAPI streams** and a **continuous 2-pole IIR De-Hiss filter**, cutting Windows audio overhead down to hardware-driver minimums (~40–46 ms I/O) with crystal-clear stereo sound and zero noise-gate pumping.
 
 ---
 
-## Why This Exists
+## Comparison: Why Not Just Use Windows "Listen to this device"?
 
-Sony blocks standard Bluetooth A2DP audio pairing on the PS5, forcing players toward proprietary headsets (Pulse 3D / Pulse Explore) or external USB transmitters.
-
-A common free workaround is plugging an AUX cable from the DualSense controller into a Windows laptop and enabling **"Listen to this device"**, which introduces noticeable audio lag during gunfights and footsteps. **PS5 Bluetooth Audio Bridge** bypasses that Windows mixer bottleneck directly via PortAudio/WASAPI.
+| Method | Extra Hardware Cost | Windows Audio Pipeline | Lag Feel in Games | Background Cable Hiss | Bluetooth Hands-Free Glitch |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| **Sony Pulse / USB Dongle** | $50 – $199+ | Direct console hardware | Minimal | None | Avoided |
+| **Windows "Listen to this device"** | $0 (AUX cable only) | Legacy MME mixer (~150–200 ms) | Noticeable gun/footstep delay | Raw cable hiss amplified | Common if misconfigured |
+| **PS5 Bluetooth Audio Bridge** | **$0 (AUX cable only)** | **Dual Windows WASAPI (~40–46 ms I/O)** | **Significantly tighter & responsive** | **Smoothed by 2-pole De-Hiss filter** | **Automatically blocked (`Stereo` only)** |
 
 ---
 
-## Signal Architecture
+## How It Works
 
 ```text
 [PS5 DualSense 3.5mm Jack]
-        │  (3.5mm Stereo AUX Cable — ~0 ms)
+        │  3.5mm Stereo AUX Cable (~0 ms)
         ▼
-[PC 3.5mm Jack (Line-In)]
-        │  (Windows WASAPI RawInputStream — ~22 ms hardware clock)
+[PC 3.5mm Audio Jack (Line-In)]
+        │  WASAPI RawInputStream (~22 ms hardware clock)
         ▼
-[DeHissFilter (2-Pole IIR) + Bounded FIFO Buffer]
-        │  (Continuous high-freq sizzle attenuation, no noise-gate pumping)
+[DeHissFilter (2-Pole Continuous IIR) + Bounded FIFO Buffer]
+        │  Attenuates high-frequency cable sizzle without noise-gate pumping
         ▼
-[Windows WASAPI RawOutputStream (Bluetooth Stereo Profile)]
-        │  (Bluetooth A2DP)
+[WASAPI RawOutputStream (Bluetooth A2DP Stereo)]
+        │  Automatically excludes low-quality "Hands-Free AG Audio"
         ▼
-[Your Bluetooth Earbuds / Headphones]
+[AirPods / Galaxy Buds / Any Bluetooth Earbuds]
 ```
 
-### Key Engineering Details
-- **Dual Independent WASAPI Streams:** Analog Line-In (Realtek/onboard audio) and Bluetooth A2DP outputs run on separate hardware clocks, so single duplex WASAPI streams fail (`Invalid sample rate`) or fall back to high-latency MME/DirectSound emulation. Dual `RawInputStream` + `RawOutputStream` bridged by a bounded thread-safe FIFO avoids both pitfalls.
-- **2-Pole Continuous De-Hiss Filter:** Analog AUX inputs often introduce constant high-frequency sizzle ("hot oil" hiss). Noise gates cause distracting volume pumping during gunshots; a continuous 2-pole cascaded IIR low-pass filter (`alpha=0.52` default) attenuates high-frequency cable hiss cleanly with negligible CPU cost.
-- **Zero-Dependency Stateful Resampler:** Handles mismatched device sample rates (e.g., `48000 Hz` Line-In to `44100 Hz` Bluetooth SBC earbuds) cleanly on **Python 3.10 – 3.14+** without deprecated `audioop`.
-- **Automatic Hands-Free Rejection:** Automatically skips low-quality `Hands-Free AG Audio` profiles and targets the high-quality Bluetooth `Stereo` endpoint.
+### Engineering Highlights
+- **Dual Independent WASAPI Streams:** Analog Line-In (Realtek/onboard audio) and Bluetooth earbuds operate on separate hardware clocks. Single duplex WASAPI streams fail (`Invalid sample rate`) or silently fall back to laggy DirectSound/MME emulation. Running separate `RawInputStream` and `RawOutputStream` threads bridged by a bounded FIFO (`~46 ms` max cap + `40 ms` startup pre-buffer) prevents clock drift and underrun clicking ("Geiger counter" crackle).
+- **Continuous 2-Pole IIR De-Hiss Filter:** Analog AUX inputs often introduce constant high-frequency sizzle ("hot oil" noise floor). Software noise gates cause jarring volume pumping during quiet-to-loud gunshots; a cascaded 2-pole low-pass filter (`alpha=0.52` by default) continuously removes high-frequency hiss while keeping footsteps, gunfire, and dialogue crisp.
+- **Zero-Dependency Python 3.10–3.14+ Resampler:** Includes a stateful linear sample-rate converter (`AudioResampler`) that seamlessly bridges mismatched clocks (e.g., `48000 Hz` Line-In to `44100 Hz` Bluetooth SBC earbuds) without requiring deprecated `audioop` or `numpy`.
+- **Smart Auto-Detection:** Filters out Windows MME/DirectSound duplicates, built-in laptop microphone arrays, HDMI displays, and low-quality Bluetooth `Hands-Free AG Audio` telephony endpoints.
 
 ---
 
-## Hardware & Software Prerequisites
+## Supported Consoles & Earbuds
+
+- **Consoles:** PlayStation 5 (Original, Digital Edition, PS5 Slim, PS5 Pro) with DualSense or DualSense Edge controller.
+- **Earbuds & Headphones:** Works with **any** Bluetooth A2DP device paired to Windows 10/11, including Apple AirPods / AirPods Pro / AirPods Max, Samsung Galaxy Buds / Buds2 / Buds Pro, Anker Soundcore, Sony WH/WF series, JBL, Bose, Beats, Xiaomi, and QCY.
+
+---
+
+## Requirements
 
 1. **PS5** + **DualSense Controller**
-2. **3.5mm AUX-to-AUX Cable** (a well-shielded stereo TRS/TRRS cable reduces ground-loop hiss)
-3. **Windows 10 / 11 PC or Laptop** with Bluetooth and a 3.5mm audio jack (combo jacks work via driver retasking)
-4. **Python 3.10 or newer**
+2. **3.5mm AUX-to-AUX Cable** (a shielded stereo TRS/TRRS cable reduces electrical noise)
+3. **Windows 10 or Windows 11 PC/Laptop** with Bluetooth and a 3.5mm audio/combo jack
+4. **Python 3.10+** (only `sounddevice` required)
 
 ---
 
-## Setup Guide (Important!)
+## Quick Start
 
-### Step 1: Connect & Retask the PC Audio Jack
-1. Plug one end of the AUX cable into the **bottom of your PS5 DualSense controller**, and the other end into your PC's **3.5mm audio jack**.
-2. On laptops with a single combo jack (like Dell/HP/Lenovo Realtek systems), open **Realtek Audio Console** when prompted and select **Line In** (instead of Headphones or Headset Mic).
-3. Pair and connect your Bluetooth earbuds to Windows.
+### Option A: 1-Click Launch (Easiest — No Git Needed)
+1. Download the latest release ZIP from the **[Releases page](https://github.com/arshianekoonam/ps5-bluetooth-audio-bridge/releases)** (or click **Code -> Download ZIP**).
+2. Extract the folder and follow the **[Windows & PS5 Setup Steps](#windows--ps5-setup-steps-important)** below.
+3. Double-click **`run_bridge.bat`** (automatically installs `sounddevice` if missing) and press **Enter** to confirm your Line-In and Bluetooth earbuds.
 
-### Step 2: Configure Windows Audio (`mmsys.cpl`)
-Press `Win + R`, type `mmsys.cpl`, and press Enter:
-
-1. **Disable Windows Echo/Buffer:**
-   - Go to **Recording** -> double-click **Line In** -> **Listen** tab.
-   - Make sure **"Listen to this device"** is **unchecked** (otherwise you will hear doubled/laggy audio).
-2. **Prevent Clipping & Windows Limiter Lag:**
-   - Still inside **Line In Properties**, go to **Levels**.
-   - Set the volume slider to **70–85%** (setting it to 100% can clip loud gunshots and trigger Windows' peak-limiter lookahead buffer, adding ~30–50 ms of extra lag).
-   - Set DualSense headphone volume on the PS5 Quick Menu to ~80–90%.
-3. **Match Sample Rates (Recommended):**
-   - Check the **Advanced** tab on both **Line In** (Recording) and your **Bluetooth Stereo Headphones** (Playback).
-   - Most Bluetooth SBC headsets run at **16-bit, 44100 Hz (CD Quality)**. Matching Line-In to `44100 Hz` allows pure bit-perfect transfer with zero resampling overhead.
-
-### Step 3: PS5 Audio Tip
-On your PS5, go to **Settings > Sound > Audio Output > Headphones** and make sure **Enable 3D Audio for Headphones** is turned **On** (keep **Audio Focus** disabled for immersive games like GTA).
-
----
-
-## Installation & Usage
-
+### Option B: Git Clone & CLI
 ```bash
-git clone https://github.com/<your-username>/ps5-bluetooth-audio-bridge.git
+git clone https://github.com/arshianekoonam/ps5-bluetooth-audio-bridge.git
 cd ps5-bluetooth-audio-bridge
 pip install -r requirements.txt
 python ps5_audio_bridge.py
 ```
 
-Or simply double-click **`run_bridge.bat`** on Windows (it installs `sounddevice` automatically if missing).
+#### Example Terminal Output
+```text
+========================================================================
+  PS5 Bluetooth Audio Bridge v1.0.0 (Windows WASAPI Dual-Stream)
+========================================================================
 
-### CLI Options
+[+] Input : [23] Line In (Realtek Audio) (2ch @ 44100 Hz) [WASAPI]
+[+] Output: [18] Headphones (AirPods Pro Stereo) (2ch @ 44100 Hz) [WASAPI]
+
+------------------------------------------------------------------------
+  WASAPI Input Latency  : 22.0 ms
+  WASAPI Output Latency : 23.2 ms
+  Total Windows Overhead: 45.2 ms
+  De-Hiss Filter        : 2-Pole Continuous Low-Pass (alpha=0.52)
+------------------------------------------------------------------------
+Audio bridge is running. Keep this window open while gaming.
+Press Ctrl+C to stop.
+Streaming | Time: 04:12 | Buffer: 23.9 ms
+```
+
+---
+
+## Windows & PS5 Setup Steps (Important!)
+
+Do this once for the lowest latency and cleanest audio:
+
+1. **Plug & Retask the 3.5mm Jack:**
+   - Connect one end of the AUX cable to the **bottom of your DualSense controller**, and the other end to your PC's **3.5mm jack**.
+   - On laptops with a single combo jack (Dell/HP/Lenovo Realtek), open **Realtek Audio Console** (or the popup prompt) and set the jack to **Line In** (not Headphones or Mic Array).
+2. **Disable Windows "Listen to this device" (`mmsys.cpl`):**
+   - Press `Win + R`, type `mmsys.cpl`, and press **Enter**.
+   - Go to **Recording** -> double-click **Line In** -> **Listen** tab -> **uncheck** *"Listen to this device"* -> click **OK** (keeps Windows from playing doubled, laggy audio).
+3. **Set Line-In Level to 70%–85% (Avoid Peak Limiter Lag):**
+   - In **Line In Properties -> Levels**, keep the slider at **70–85** (not 100). Setting Line-In to 100% can clip gunshots and trigger Windows' hidden lookahead limiter buffer (~30–50 ms extra lag). Set controller headphone volume on PS5 to ~80–90%, and raise final volume on your earbuds/Windows Master slider instead.
+4. **Match Sample Rates (`44100 Hz`) for Bit-Perfect Clarity:**
+   - Under **Advanced** on both **Line In** (Recording) and your **Bluetooth Stereo Headphones** (Playback), select **2 channel, 16 bit, 44100 Hz (CD Quality)** if available so zero sample-rate conversion is needed.
+5. **Enable PS5 3D Audio:**
+   - On your PS5, go to **Settings > Sound > Audio Output > Headphones** and turn **On** **Enable 3D Audio for Headphones** (leave *Audio Focus* off for open-world/immersive games like GTA).
+
+---
+
+## CLI Options
 
 | Flag | Description | Default |
 | :--- | :--- | :--- |
-| `-l`, `--list` | List all Windows WASAPI input and output devices with IDs | — |
+| `-l`, `--list` | List all Windows WASAPI input and output endpoints with IDs | — |
 | `-i`, `--input` | Input device ID or name substring (e.g., `"Line In"`) | Auto-detected |
 | `-o`, `--output` | Output device ID or name substring (e.g., `"AirPods"`) | Auto-detected |
-| `-y`, `--auto` | Start immediately with recommended WASAPI devices (no prompt) | `False` |
-| `--alpha` | 2-pole De-Hiss low-pass factor in `(0.0, 1.0]` | `0.52` |
-| `--no-filter` | Disable the De-Hiss filter for pure bit-perfect passthrough | `False` |
-| `--blocksize` | Stream buffer block size in frames | `512` |
-| `--prebuffer` | Startup pre-buffer cushion in milliseconds | `40` |
+| `-y`, `--auto` | Start immediately with recommended WASAPI devices | `False` |
+| `--alpha` | 2-pole De-Hiss low-pass cutoff `(0.0, 1.0]` (lower = stronger filtering) | `0.52` |
+| `--no-filter` | Disable the De-Hiss filter completely (raw passthrough) | `False` |
+| `--blocksize` | Audio buffer block size in frames | `512` |
+| `--prebuffer` | Startup pre-buffer cushion in ms | `40` |
 
-#### Examples
 ```bash
-# Inspect your Windows WASAPI audio device IDs
+# List all WASAPI devices
 python ps5_audio_bridge.py --list
 
-# Auto-start with recommended Line-In and Bluetooth Stereo devices
+# One-click auto-start with recommended devices
 python ps5_audio_bridge.py --auto
 
-# Select devices explicitly by name with stronger hiss filtering
+# Select earbuds by name with stronger hiss filtering
 python ps5_audio_bridge.py --input "Line In" --output "AirPods" --alpha 0.40
 
-# Run completely unfiltered bit-perfect audio
+# Pure bit-perfect passthrough (no filter)
 python ps5_audio_bridge.py --auto --no-filter
 ```
 
 ---
 
-## Realistic Latency & Troubleshooting Expectations
+## FAQ & Troubleshooting
 
-- **Why Bluetooth latency cannot be literally 0 ms:** This tool eliminates the ~150–200 ms Windows MME/mixer delay down to hardware driver minimums (~40–46 ms WASAPI I/O combined). Your earbuds' own wireless Bluetooth codec (typically 80–120 ms on standard SBC/AAC) remains unchanged—there is no software trick to bypass physical A2DP radio encoding on standard consumer earbuds. *(Video apps on phones hide Bluetooth delay by intentionally delaying video frames to stay in sync; live console gameplay cannot delay video).*
-- **"Radioactive / Geiger counter" clicking sound:** Caused by buffer underruns if `--blocksize` or `--prebuffer` is lowered too aggressively on your hardware. Stick to the default `512` frames and `40` ms pre-buffer.
-- **Persistent buzzing or sizzle in silence:** Often caused by laptop power-adapter ground loops or unshielded AUX cables. Testing briefly on laptop battery power or adjusting `--alpha` (e.g., `0.42`) helps identify and smooth it out.
+<details>
+<summary><strong>Why is there still a slight wireless delay compared to watching YouTube on my phone?</strong></summary>
+
+Phone apps (YouTube, Netflix, Spotify video) use **A/V sync compensation**—they intentionally delay video frames by ~100–200 ms to match your earbuds' wireless Bluetooth encoding delay. Live console games cannot delay video frames in advance. This tool removes Windows' software mixer bottleneck (~150–200 ms down to hardware WASAPI I/O minimums), leaving only the physical Bluetooth radio latency built into your earbuds (~80–120 ms on standard SBC/AAC).
+
+</details>
+
+<details>
+<summary><strong>I hear clicking / crackling ("Geiger counter" sound)</strong></summary>
+
+That happens from buffer underruns when `--blocksize` or `--prebuffer` is too aggressive for your PC's clock stability. Keep the defaults (`--blocksize 512 --prebuffer 40`), or bump `--blocksize 768` on heavily loaded laptops.
+
+</details>
+
+<details>
+<summary><strong>I hear constant buzzing or sizzling noise in silent game menus</strong></summary>
+
+Analog AUX cables can pick up ground-loop interference from laptop chargers or unshielded wires. Try:
+1. Lowering `--alpha` slightly (e.g., `python ps5_audio_bridge.py --alpha 0.40`).
+2. Lowering Windows **Line In -> Levels** to `65–75` while keeping PS5 controller volume at `90%`.
+3. Testing briefly with the laptop unplugged from AC power to check for charger ground-loop hum.
+
+</details>
+
+<details>
+<summary><strong>Audio sounds robotic / muffled / mono ("Hands-Free AG Audio")</strong></summary>
+
+Bluetooth headsets expose two profiles on Windows: low-bandwidth mono `Hands-Free AG Audio` (used for calls) and high-quality `Stereo`. This script automatically rejects `Hands-Free` endpoints—run `python ps5_audio_bridge.py --list` to verify your `Stereo` endpoint is selected, and make sure the earbuds' microphone isn't active in Discord/Zoom at the same time.
+
+</details>
+
+---
+
+## Contributing & Support
+
+Found this useful and saved yourself from buying a PS5 Bluetooth dongle? **Drop a Star ⭐** so other PlayStation players can find it!
+
+Pull requests and hardware test reports (new laptops, earbuds, or WASAPI quirks) are always welcome.
 
 ---
 
 ## License
 
-MIT License — see [LICENSE](LICENSE) for details.
+MIT License — see [LICENSE](LICENSE).
